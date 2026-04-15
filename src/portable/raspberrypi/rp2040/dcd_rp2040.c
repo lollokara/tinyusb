@@ -546,6 +546,44 @@ void dcd_edpt_clear_stall(uint8_t rhport, uint8_t ep_addr) {
   }
 }
 
+// Abort a pending transfer on a non-EP0 bulk endpoint, resetting both
+// hardware (SIE buffer_control, abort registers) and software state
+// (hw_endpoint active/next_pid).  This recovers from the "stuck busy"
+// state caused by a host-cancelled transfer where vendord_xfer_cb never
+// fires.  Must be called from USB task context (not ISR).
+void dcd_edpt_abort_xfer(uint8_t rhport, uint8_t ep_addr) {
+  (void) rhport;
+  uint8_t const ep_num = tu_edpt_number(ep_addr);
+  if (ep_num == 0) return;  // EP0 has its own reset path
+
+  struct hw_endpoint* ep = hw_endpoint_get_by_addr(ep_addr);
+  uint8_t const dir = tu_edpt_dir(ep_addr);
+  // RP2040 abort register bit: IN endpoints are even bits, OUT are odd
+  uint32_t const ep_id = 2u * ep_num + (dir ? 0u : 1u);
+  uint32_t const abort_bit = TU_BIT(ep_id);
+
+  // Step 1: hardware abort — tells SIE to abandon the pending buffer.
+  // Use a bounded wait: if there is no pending transfer the SIE may
+  // never set abort_done.  200,000 iterations ≈ 1.6 ms at 125 MHz,
+  // which covers a full USB frame (1 ms) plus margin.  The typical
+  // SIE abort latency is 2-3 µs; the generous timeout prevents a
+  // permanent hang when the SIE is mid-transaction at abort time.
+  usb_hw_set->abort = abort_bit;
+  for (uint32_t i = 0; i < 200000; i++) {
+    if (usb_hw->abort_done & abort_bit) break;
+    tight_loop_contents();
+  }
+
+  // Step 2: clear buffer_control and reset software state
+  _hw_endpoint_buffer_control_set_value32(ep, 0);
+  hw_endpoint_reset_transfer(ep);
+  ep->next_pid = 0;  // reset DATA0/DATA1 toggle
+
+  // Step 3: clear abort (safe even if abort_done was never set)
+  usb_hw_clear->abort_done = abort_bit;
+  usb_hw_clear->abort = abort_bit;
+}
+
 void __tusb_irq_path_func(dcd_int_handler)(uint8_t rhport) {
   (void) rhport;
   dcd_rp2040_irq();

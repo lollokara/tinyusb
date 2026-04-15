@@ -171,6 +171,11 @@ void dcd_edpt_stall           (uint8_t rhport, uint8_t ep_addr);
 // This API never calls with control endpoints, since it is auto cleared when receiving setup packet
 void dcd_edpt_clear_stall     (uint8_t rhport, uint8_t ep_addr);
 
+// Abort a pending transfer on a bulk endpoint, resetting hardware and software
+// state.  Recovers from host-cancelled transfers that leave the endpoint stuck
+// busy.  Must be called from USB task context.  No-op if not implemented by the DCD.
+void dcd_edpt_abort_xfer      (uint8_t rhport, uint8_t ep_addr);
+
 #ifdef TUP_DCD_EDPT_ISO_ALLOC
 // Allocate packet buffer used by ISO endpoints
 // Some MCU need manual packet buffer allocation, we allocate the largest size to avoid clustering

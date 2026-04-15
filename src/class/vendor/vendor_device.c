@@ -32,6 +32,7 @@
 #include "device/usbd_pvt.h"
 
 #include "vendor_device.h"
+#include "device/dcd.h"
 
 //--------------------------------------------------------------------+
 // MACRO CONSTANT TYPEDEF
@@ -107,6 +108,10 @@ void tud_vendor_n_read_flush (uint8_t itf) {
   vendord_interface_t* p_itf = &_vendord_itf[itf];
   const uint8_t rhport = 0;
 
+  // Always abort at the DCD level (see write_clear comment for rationale).
+  dcd_edpt_abort_xfer(rhport, p_itf->rx.stream.ep_addr);
+  usbd_edpt_clear_busy(rhport, p_itf->rx.stream.ep_addr);
+
   tu_edpt_stream_clear(&p_itf->rx.stream);
   tu_edpt_stream_read_xfer(rhport, &p_itf->rx.stream);
 }
@@ -136,6 +141,42 @@ uint32_t tud_vendor_n_write_available (uint8_t itf) {
   const uint8_t rhport = 0;
 
   return tu_edpt_stream_write_available(rhport, &p_itf->tx.stream);
+}
+
+// Clear the TX stream FIFO and re-arm the IN endpoint.
+// Mirrors tud_vendor_n_read_flush() but for the TX direction.
+// Fixes the "permanently busy" endpoint state after the host cancels a
+// pending transfer on timeout (vendord_xfer_cb never fires, endpoint stays
+// busy forever). Must only be called from USB task context (tud_task thread).
+void tud_vendor_n_write_clear (uint8_t itf) {
+  TU_VERIFY(itf < CFG_TUD_VENDOR, );
+  vendord_interface_t* p_itf = &_vendord_itf[itf];
+  const uint8_t rhport = 0;
+
+  // Always abort at the DCD level — the USBD busy flag and DCD hardware
+  // state can be out of sync after a host-cancelled transfer where
+  // vendord_xfer_cb cleared busy but the SIE still holds AVAIL=1.
+  // The DCD abort is safe even if no transfer is pending.
+  dcd_edpt_abort_xfer(rhport, p_itf->tx.stream.ep_addr);
+  usbd_edpt_clear_busy(rhport, p_itf->tx.stream.ep_addr);
+
+  tu_edpt_stream_clear(&p_itf->tx.stream);
+  tu_edpt_stream_write_xfer(rhport, &p_itf->tx.stream);
+}
+
+// Clear the TX stream FIFO without DCD abort.
+// Use for routine cleanup when no endpoint error recovery is needed.
+// The DCD abort in write_clear() hangs on RP2040 after ~10 calls due to
+// the SIE abort_done register never being set.  This lighter function
+// just empties the software FIFO and re-primes the endpoint.
+void tud_vendor_n_fifo_clear (uint8_t itf) {
+  TU_VERIFY(itf < CFG_TUD_VENDOR, );
+  vendord_interface_t* p_itf = &_vendord_itf[itf];
+  const uint8_t rhport = 0;
+
+  usbd_edpt_clear_busy(rhport, p_itf->tx.stream.ep_addr);
+  tu_edpt_stream_clear(&p_itf->tx.stream);
+  tu_edpt_stream_write_xfer(rhport, &p_itf->tx.stream);
 }
 
 //--------------------------------------------------------------------+

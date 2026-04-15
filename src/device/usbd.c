@@ -1406,6 +1406,14 @@ void usbd_edpt_stall(uint8_t rhport, uint8_t ep_addr) {
   _usbd_dev.ep_status[epnum][dir].busy = 1;
 }
 
+void usbd_edpt_clear_busy(uint8_t rhport, uint8_t ep_addr) {
+  (void) rhport;
+  uint8_t const epnum = tu_edpt_number(ep_addr);
+  uint8_t const dir = tu_edpt_dir(ep_addr);
+  _usbd_dev.ep_status[epnum][dir].busy = 0;
+  _usbd_dev.ep_status[epnum][dir].claimed = 0;
+}
+
 void usbd_edpt_clear_stall(uint8_t rhport, uint8_t ep_addr) {
   rhport = _usbd_rhport;
 

@@ -59,6 +59,8 @@ void     tud_vendor_n_read_flush      (uint8_t itf);
 uint32_t tud_vendor_n_write           (uint8_t itf, void const* buffer, uint32_t bufsize);
 uint32_t tud_vendor_n_write_flush     (uint8_t itf);
 uint32_t tud_vendor_n_write_available (uint8_t itf);
+void     tud_vendor_n_write_clear     (uint8_t itf);
+void     tud_vendor_n_fifo_clear     (uint8_t itf);
 
 TU_ATTR_ALWAYS_INLINE static inline uint32_t tud_vendor_n_write_str (uint8_t itf, char const* str);
 
@@ -103,6 +105,10 @@ TU_ATTR_ALWAYS_INLINE static inline uint32_t tud_vendor_write_str(char const* st
 
 TU_ATTR_ALWAYS_INLINE static inline uint32_t tud_vendor_write_flush(void) {
  return tud_vendor_n_write_flush(0);
+}
+
+TU_ATTR_ALWAYS_INLINE static inline void tud_vendor_write_clear(void) {
+ tud_vendor_n_write_clear(0);
 }
 
 #if CFG_TUD_VENDOR_TX_BUFSIZE > 0

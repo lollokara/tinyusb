@@ -102,6 +102,10 @@ void usbd_edpt_stall(uint8_t rhport, uint8_t ep_addr);
 // Clear stalled endpoint
 void usbd_edpt_clear_stall(uint8_t rhport, uint8_t ep_addr);
 
+// Clear busy+claimed flags without touching hardware stall state.
+// Use when a host-cancelled transfer left the endpoint permanently busy.
+void usbd_edpt_clear_busy(uint8_t rhport, uint8_t ep_addr);
+
 // Check if endpoint is stalled
 bool usbd_edpt_stalled(uint8_t rhport, uint8_t ep_addr);
 
