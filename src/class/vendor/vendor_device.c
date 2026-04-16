@@ -179,6 +179,35 @@ void tud_vendor_n_fifo_clear (uint8_t itf) {
   tu_edpt_stream_write_xfer(rhport, &p_itf->tx.stream);
 }
 
+// Re-prime the OUT (RX) endpoint without DCD abort.
+// When the host releases a USB interface, macOS cancels any pending OUT
+// transfer.  The RP2040 SIE consumes the buffer but vendord_xfer_cb()
+// never fires (host cancelled before completion), leaving the OUT
+// endpoint with AVAIL=0 — the SIE NAKs all future host writes.
+// This function checks the SIE buffer_control register: if AVAIL is
+// already set, the endpoint is healthy and nothing is done.  If AVAIL=0
+// (stuck), it clears the USBD busy flag and re-primes the endpoint.
+// Does NOT call dcd_edpt_abort_xfer (which hangs on RP2040 SIE).
+void tud_vendor_n_rx_reprime (uint8_t itf) {
+  TU_VERIFY(itf < CFG_TUD_VENDOR, );
+  vendord_interface_t* p_itf = &_vendord_itf[itf];
+  const uint8_t rhport = 0;
+
+  // Check if the OUT endpoint SIE buffer already has AVAIL set.
+  // If so, the endpoint is healthy — do NOT re-prime (double-submit
+  // corrupts the SIE state and causes [Errno 60] on the next write).
+  // RP2040 DPRAM base = 0x50100000, buffer_control at +0x80+8*ep_num+4(OUT)
+  uint8_t const ep_num = p_itf->rx.stream.ep_addr & 0x0F;
+  volatile uint32_t *buf_ctrl =
+      (volatile uint32_t *)(0x50100000u + 0x80 + 8 * ep_num + 4);
+  if (*buf_ctrl & 0x00000400u /* USB_BUF_CTRL_AVAIL */) {
+    return;  // Already primed — leave it alone
+  }
+
+  usbd_edpt_clear_busy(rhport, p_itf->rx.stream.ep_addr);
+  tu_edpt_stream_read_xfer(rhport, &p_itf->rx.stream);
+}
+
 //--------------------------------------------------------------------+
 // USBD Driver API
 //--------------------------------------------------------------------+

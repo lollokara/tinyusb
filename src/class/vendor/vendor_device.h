@@ -61,6 +61,7 @@ uint32_t tud_vendor_n_write_flush     (uint8_t itf);
 uint32_t tud_vendor_n_write_available (uint8_t itf);
 void     tud_vendor_n_write_clear     (uint8_t itf);
 void     tud_vendor_n_fifo_clear     (uint8_t itf);
+void     tud_vendor_n_rx_reprime    (uint8_t itf);
 
 TU_ATTR_ALWAYS_INLINE static inline uint32_t tud_vendor_n_write_str (uint8_t itf, char const* str);
 
